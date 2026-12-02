@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { localTime, parseTz, runAs } from "../src/context.js";
 import { db } from "../src/db.js";
-import { lifetime } from "../src/engine.js";
+import { lifetime, recap } from "../src/engine.js";
 
 test("a browser's offset is read, anything odd becomes UTC", () => {
   assert.equal(parseTz("420"), 420);
@@ -45,4 +45,26 @@ test("the listening streak counts consecutive local days ending today or yesterd
   // a gap of two full days breaks it
   ins.run("streak3", hoursAgo(80), "g0", "Song", "Band");
   assert.equal(runAs("streak3", () => lifetime()!.streak, 0), 0);
+});
+
+test("the recap covers the last N local days and compares them with the N before", () => {
+  const ins = db.prepare("insert into plays(user_id, played_at, track_id, name, artist, duration) values(?,?,?,?,?,60000)");
+  const now = Date.parse("2025-06-15T12:00:00.000Z");
+  // 3 plays in the last week (two songs by Band), 1 the week before, 1 long ago
+  ([[0, "a", "Band"], [0, "a", "Band"], [2, "b", "Band"], [9, "c", "Other"], [60, "d", "Old"]] as const).forEach(([d, id, artist], i) =>
+    ins.run("rc", new Date(now - d * 86400_000 - i * 1000).toISOString(), id, `Song ${id}`, artist));
+  const week = runAs("rc", () => recap("week", now), 0);
+  assert.equal(week.plays, 3);
+  assert.equal(week.prevPlays, 1);
+  assert.equal(week.minutes, 3);
+  assert.equal(week.activeDays, 2);
+  assert.equal(week.buckets.length, 7);
+  assert.equal(week.topArtists[0].name, "Band");
+  assert.equal(week.topArtists[0].share, 100);
+  assert.equal(week.topTracks[0].plays, 2);
+  assert.equal(week.newArtists, 1);
+  const year = runAs("rc", () => recap("year", now), 0);
+  assert.equal(year.plays, 5);
+  assert.equal(year.buckets.at(-1)!.label, "2025-06");
+  assert.equal(runAs("nobody", () => recap("month", now), 0).plays, 0);
 });

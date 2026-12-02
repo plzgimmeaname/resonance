@@ -1,7 +1,9 @@
 import { $, $$, banner, bar, countUp, empty, h, hist, label, make, reveal, skeleton } from "/lib/dom.js";
 import { api, app, handleErr, post } from "/app/shared.js";
 
-const RANGES = ["short", "medium", "long"];
+const RANGES = ["week", "month", "year", "all"];
+const WORD = { week: "week", month: "month", year: "year" };
+const NOUN = { week: "7 days", month: "30 days", year: "365 days" };
 const COLORS = ["#7c5cff", "#ff5c8a", "#3ddc97", "#ffb84d", "#4dc3ff", "#c77dff"];
 const count = (n) => ({ dataset: { count: n } });
 
@@ -53,6 +55,117 @@ function driftChart(drift) {
     return h("div", { class: "drift-row" }, h("span", {}, day), h("div", { class: "stack" }, segs));
   });
   return [...rows, h("div", { class: "legend" }, top.map((g, i) => h("span", {}, h("i", { style: `background:${COLORS[i]}` }), g)))];
+}
+
+const dateOf = (d) => new Date(`${d}T12:00:00`);
+const fmtDate = (d, o = { month: "short", day: "numeric" }) => dateOf(d).toLocaleDateString(undefined, o);
+const hourName = (hr) => HOURS[hr];
+const OWL = {
+  "Early bird": "Most of your listening happens in the morning, before the day gets going.",
+  "Daytime listener": "Afternoons are your prime time, music keeps you company through the day.",
+  "Evening listener": "Your music comes out once the day winds down.",
+  "Night owl": "Your best listening happens after dark.",
+};
+
+// plays per day (week, month) or per month (year)
+function timeline(r) {
+  const max = Math.max(...r.buckets.map((b) => b.plays), 1);
+  const peak = r.buckets.findIndex((b) => b.plays === max);
+  const many = r.buckets.length > 8;
+  return h("div", { class: `months${r.period === "month" ? " dense" : ""}` }, r.buckets.map((b, i) => {
+    const year = r.period === "year";
+    const d = dateOf(year ? `${b.label}-15` : b.label);
+    const full = d.toLocaleDateString(undefined, year ? { month: "long", year: "numeric" } : { weekday: "long", month: "short", day: "numeric" });
+    const short = year ? d.toLocaleDateString(undefined, { month: "short" }).charAt(0) : r.period === "week" ? d.toLocaleDateString(undefined, { weekday: "short" }) : (i % 5 === 0 ? String(d.getDate()) : "");
+    return h("div", { class: i === peak && b.plays ? "peak" : null, title: `${full}: ${b.plays.toLocaleString()} plays` },
+      h("b", {}, many && b.plays >= 1000 ? `${(b.plays / 1000).toFixed(1)}k` : String(b.plays)),
+      h("i", { style: `height:${Math.max(2, (b.plays / max) * 100)}%;animation-delay:${i * 20}ms` }),
+      h("small", {}, short));
+  }));
+}
+
+function recapView(r) {
+  const word = WORD[r.period];
+  const none = r.plays === 0;
+  const top = r.topArtists[0];
+  const delta = (() => {
+    const [now, before] = r.prevMinutes > 0 ? [r.minutes, r.prevMinutes] : [r.plays, r.prevPlays];
+    if (!before || none) return "";
+    const pct = Math.round(((now - before) / before) * 100);
+    if (Math.abs(pct) < 1) return `About the same as the ${NOUN[r.period]} before`;
+    return `${pct > 0 ? "▲" : "▼"} ${Math.abs(pct)}% ${pct > 0 ? "more" : "less"} than the ${NOUN[r.period]} before`;
+  })();
+  const art = top && (top.image ? h("img", { src: top.image, alt: "", loading: "lazy" }) : h("span", {}, top.name.charAt(0).toUpperCase()));
+  const busy = r.busiest;
+  const body = make("t-recap", {
+    kicker: `Your ${word} in music`,
+    when: `${fmtDate(r.from)} to ${fmtDate(r.to)}`,
+    minutes: count(r.minutes), delta,
+    plays: count(r.plays), active: count(r.activeDays), "active-l": r.activeDays === 1 ? "day listening" : "days listening",
+    "artists-n": count(r.uniqueArtists),
+    spot: none ? null : {},
+    "spot-art": art || null,
+    "spot-name": top?.name,
+    "spot-sub": top && `${top.plays.toLocaleString()} plays${top.minutes ? `, ${top.minutes.toLocaleString()} minutes` : ""}, ${top.share}% of everything you played`,
+    tracks: r.topTracks.map((t, i) => rankRow(i, t.image, t.name, `${t.artist} · ${t.plays} ${t.plays === 1 ? "play" : "plays"}`)),
+    artists: r.topArtists.map((a, i) => rankRow(i, a.image, a.name, `${a.plays} ${a.plays === 1 ? "play" : "plays"}${a.minutes ? ` · ${a.minutes} min` : ""}`, true)),
+    genres: r.genres.length ? r.genres.map((g, i) => bar(g.name, g.pct, r.genres[0].pct || 1, i, `${g.pct}%`)) : empty("No genre data yet"),
+    rhythm: [timeline(r), h("div", { class: "peaks" }, [
+      r.peakHour != null && h("span", {}, "Busiest hour ", h("b", {}, hourName(r.peakHour))),
+      r.peakDay != null && r.period !== "week" && h("span", {}, "Busiest day ", h("b", {}, DAYS[r.peakDay])),
+    ])],
+    new: count(r.newArtists), songs: count(r.uniqueTracks), streak: count(r.longestStreak),
+    "busiest-n": count(busy?.plays ?? 0),
+    "busiest-l": busy ? `Plays on your biggest day, ${fmtDate(busy.date, { month: "short", day: "numeric" })}` : "Plays on your biggest day",
+    owl: r.timeOfDay ? {} : null, "owl-name": r.timeOfDay, "owl-sub": OWL[r.timeOfDay],
+    none: none ? {} : null,
+  });
+  // nothing recorded: keep the title card and the explanation, drop the empty panels
+  if (none) $$(".cols, .statgrid, .pills, .delta", body).forEach((n) => n.remove());
+  return body;
+}
+
+// a 1080x1350 image of the recap, drawn like the hero card on the page
+function recapCard(r) {
+  const W = 1080, H = 1350, P = 88;
+  const c = Object.assign(document.createElement("canvas"), { width: W, height: H });
+  const x = c.getContext("2d");
+  const font = (w, size) => `${w} ${size}px -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", sans-serif`;
+  const glow = (cx, cy, rad, color) => {
+    const g = x.createRadialGradient(cx, cy, 0, cx, cy, rad);
+    g.addColorStop(0, color); g.addColorStop(1, "rgba(0,0,0,0)");
+    x.fillStyle = g; x.fillRect(0, 0, W, H);
+  };
+  const fit = (t, max) => { let out = t; while (x.measureText(out).width > max && out.length > 1) out = out.slice(0, -2) + "…"; return out; };
+  x.fillStyle = "#0b0816"; x.fillRect(0, 0, W, H);
+  glow(0, 0, 900, "rgba(139,108,255,.75)");
+  glow(W, H, 900, "rgba(224,85,214,.6)");
+  x.fillStyle = "#fff";
+  x.font = font(600, 34); x.fillText("resonance", P, P + 20);
+  x.globalAlpha = .7; x.font = font(600, 26);
+  x.fillText(`${app.me.name.toUpperCase()}'S ${WORD[r.period].toUpperCase()} IN MUSIC`, P, 250);
+  x.fillText(`${fmtDate(r.from)} TO ${fmtDate(r.to)}`.toUpperCase(), P, 292); x.globalAlpha = 1;
+  x.font = font(800, 150); x.fillText(r.minutes.toLocaleString(), P, 440);
+  x.globalAlpha = .8; x.font = font(500, 36); x.fillText(`minutes of music · ${r.plays.toLocaleString()} plays · ${r.uniqueArtists.toLocaleString()} artists`, P, 495); x.globalAlpha = 1;
+
+  const panel = (y, hh) => { x.fillStyle = "rgba(255,255,255,.1)"; x.beginPath(); x.roundRect(P - 28, y, W - (P - 28) * 2, hh, 36); x.fill(); };
+  const list = (title, y, items, sub) => {
+    panel(y, 360);
+    x.fillStyle = "#fff"; x.globalAlpha = .65; x.font = font(600, 24); x.fillText(title, P, y + 62); x.globalAlpha = 1;
+    items.slice(0, 5).forEach((it, i) => {
+      const yy = y + 126 + i * 54;
+      x.globalAlpha = .5; x.font = font(600, 32); x.fillText(String(i + 1), P, yy); x.globalAlpha = 1;
+      x.font = font(600, 36); x.fillText(fit(it.name, W - P * 2 - 70), P + 56, yy);
+    });
+  };
+  list("TOP ARTISTS", 560, r.topArtists);
+  list("TOP SONGS", 950, r.topTracks);
+  x.globalAlpha = .6; x.font = font(500, 26);
+  x.fillText(r.genres.length ? `Top genre: ${r.genres[0].name}` : "", P, H - 50); x.globalAlpha = 1;
+  const a = document.createElement("a");
+  a.download = `resonance-${r.period}.png`;
+  a.href = c.toDataURL("image/png");
+  a.click();
 }
 
 async function artistDive(row) {
@@ -152,17 +265,29 @@ function shareLink(root) {
   modal.addEventListener("click", (e) => e.target === modal && modal.close());
 }
 
-// ?range= picks the time range
+// ?range= picks week, month, year or all time
 export function mount(root, { query, setQuery }) {
   const el = $("#stats", root);
-  let range = RANGES.includes(query.get("range")) ? query.get("range") : "medium";
-  let stats = null;
+  let range = RANGES.includes(query.get("range")) ? query.get("range") : "month";
+  let stats = null, recap = null;
 
   async function load() {
     $$("#range button", root).forEach((b) => b.classList.toggle("active", b.dataset.range === range));
     skeleton(el);
+    const mine = range;
     try {
-      const s = (stats = await api(`/api/stats?range=${range}`));
+      if (range !== "all") {
+        const r = await api(`/api/recap?period=${range}`);
+        if (mine !== range) return;
+        recap = r;
+        el.replaceChildren(...recapView(r).children);
+        reveal(el);
+        countUp(el);
+        return;
+      }
+      recap = null;
+      const s = (stats = await api("/api/stats?range=long"));
+      if (mine !== range) return;
       const L = s.lifetime;
       const chips = (list, cls) => list.map((g) => h("span", { class: `chip ${cls}` }, `${cls === "up" ? "▲" : "▼"} ${g.name} ${g.delta > 0 ? "+" : ""}${g.delta}`));
       const body = make("t-stats", {
@@ -203,14 +328,14 @@ export function mount(root, { query, setQuery }) {
   $("#range", root).addEventListener("click", (e) => {
     if (!e.target.dataset.range) return;
     range = e.target.dataset.range;
-    setQuery({ range: range === "medium" ? null : range });
+    setQuery({ range: range === "month" ? null : range });
     load();
   });
   el.addEventListener("click", (e) => {
     const row = e.target.closest(".rank[data-artist]");
     if (row) artistDive(row);
   });
-  $("#share", root).onclick = () => stats && shareCard(stats);
+  $("#share", root).onclick = () => (recap ? recapCard(recap) : stats && shareCard(stats));
   shareLink(root);
   load();
 }

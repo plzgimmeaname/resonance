@@ -7,7 +7,7 @@ import { endUserSession, startUserSession, userSession } from "./auth.js";
 import { TtlCache } from "./cache.js";
 import { parseTz, runAs, uid } from "./context.js";
 import { addFeedback, closeDb, db, deleteUserData, logEvent } from "./db.js";
-import { blendTracks, buildConcerts, buildFeed, buildTaste, compare, computeStats, explain, exportTaste, parseTasteCode, recommend, summarize, vibePlaylist, type RecMode, type Taste } from "./engine.js";
+import { blendTracks, buildConcerts, buildFeed, buildTaste, compare, computeStats, explain, exportTaste, parseTasteCode, recap, recommend, summarize, vibePlaylist, type RecapPeriod, type RecMode, type Taste } from "./engine.js";
 import { artistInfo, features, findPreview } from "./extras.js";
 import { startPoller, syncHistory } from "./history.js";
 import { importPlays, parseHistory } from "./importer.js";
@@ -175,6 +175,12 @@ app.get("/api/me", wrap(null, async () => db.prepare("select id, name, image fro
 app.get("/api/stats", wrap("view_stats", async (req) => {
   const range = (["short", "medium", "long"].includes(req.query.range as string) ? req.query.range : "medium") as Range;
   return computeStats(await taste(), range);
+}));
+
+// wrapped-style recap of the last week, month or year, from our own play log (no spotify calls)
+app.get("/api/recap", wrap("view_stats", async (req) => {
+  const period = (["week", "month", "year"].includes(req.query.period as string) ? req.query.period : "month") as RecapPeriod;
+  return recap(period);
 }));
 
 app.get("/api/recommendations", wrap("view_discover", async (req) => {

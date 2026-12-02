@@ -1,17 +1,63 @@
 <section class="view">
   <div class="row">
-    <h1>Your stats</h1>
+    <h1>Your recap</h1>
     <div id="range" class="seg">
-      <button data-range="short">4 weeks</button>
-      <button data-range="medium">6 months</button>
-      <button data-range="long">All time</button>
+      <button data-range="week">Week</button>
+      <button data-range="month">Month</button>
+      <button data-range="year">Year</button>
+      <button data-range="all">All time</button>
     </div>
     <button class="ghost" id="share"><svg class="ic" aria-hidden="true"><use href="/icons.svg#download"/></svg>Share card</button>
     <button class="ghost" id="share-link"><svg class="ic" aria-hidden="true"><use href="/icons.svg#link"/></svg>Share link</button>
   </div>
   <div id="stats"></div>
 
-  <!-- the whole stats body, its children go straight into #stats -->
+  <!-- a wrapped-style recap of the last week, month or year, children go straight into #stats -->
+  <template id="t-recap">
+    <div>
+      <div class="wrap hero">
+        <div class="kicker" data-slot="kicker"></div>
+        <div class="when" data-slot="when"></div>
+        <div class="big"><span data-slot="minutes" data-count="0">0</span><small>minutes of music</small></div>
+        <div class="delta" data-slot="delta"></div>
+        <div class="pills">
+          <div><b data-slot="plays" data-count="0">0</b><span>plays</span></div>
+          <div><b data-slot="active" data-count="0">0</b><span data-slot="active-l">days listening</span></div>
+          <div><b data-slot="artists-n" data-count="0">0</b><span>artists</span></div>
+        </div>
+      </div>
+      <div class="wrap spot" data-slot="spot">
+        <div class="art" data-slot="spot-art"></div>
+        <div>
+          <div class="kicker">Your #1 artist</div>
+          <h2 data-slot="spot-name"></h2>
+          <div class="sub" data-slot="spot-sub"></div>
+        </div>
+      </div>
+      <div class="cols">
+        <div class="panel"><h3>Top songs</h3><slot name="tracks"></slot></div>
+        <div class="panel"><h3>Top artists</h3><slot name="artists"></slot></div>
+      </div>
+      <div class="cols">
+        <div class="panel"><h3>Top genres</h3><slot name="genres"></slot></div>
+        <div class="panel"><h3 data-slot="rhythm-title">When you listened</h3><slot name="rhythm"></slot></div>
+      </div>
+      <div class="statgrid">
+        <div class="stat"><div class="n" data-slot="new" data-count="0">0</div><div class="l">New artists you discovered</div></div>
+        <div class="stat"><div class="n" data-slot="songs" data-count="0">0</div><div class="l">Different songs</div></div>
+        <div class="stat"><div class="n" data-slot="streak" data-count="0" data-suffix="d">0</div><div class="l">Longest streak</div></div>
+        <div class="stat"><div class="n" data-slot="busiest-n" data-count="0">0</div><div class="l" data-slot="busiest-l"></div></div>
+      </div>
+      <div class="wrap owl" data-slot="owl">
+        <div class="kicker">You're a</div>
+        <h2 data-slot="owl-name"></h2>
+        <div class="sub" data-slot="owl-sub"></div>
+      </div>
+      <div class="empty" data-slot="none">No plays recorded in this time yet. Spotify only reports your last 50 plays, so Resonance records them in the background while it's running. Keep it open and this fills up, or <a href="/import">import your full history from Spotify</a>.</div>
+    </div>
+  </template>
+
+  <!-- the all-time stats body, its children go straight into #stats -->
   <template id="t-stats">
     <div>
       <div class="ai-sum" hidden><svg class="ic" aria-hidden="true"><use href="/icons.svg#sparkle"/></svg><span></span></div>

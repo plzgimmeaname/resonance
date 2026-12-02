@@ -253,6 +253,35 @@ a.tile:hover { text-decoration: none; }
 .stat .l { color: var(--muted); font-size: 13px; margin-top: 4px; }
 .panel .statgrid .stat { background: var(--surface2); }
 .persona { position: relative; overflow: hidden; border-radius: 24px; padding: 32px; margin-bottom: 16px; color: #fff; background: radial-gradient(120% 140% at 0% 0%, #8b6cff 0%, transparent 55%), radial-gradient(120% 140% at 100% 100%, #e055d6 0%, transparent 55%), #5b3fd6; animation: up .6s var(--ease); }
+/* wrapped-style recap cards */
+.wrap { position: relative; overflow: hidden; border-radius: 28px; padding: 36px; margin-bottom: 16px; color: #fff; animation: up .6s var(--ease); background: radial-gradient(120% 140% at 0% 0%, var(--g1, #8b6cff) 0%, transparent 58%), radial-gradient(120% 140% at 100% 100%, var(--g2, #e055d6) 0%, transparent 58%), var(--g0, #5b3fd6); }
+.wrap .kicker { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; opacity: .8; }
+.wrap h2 { margin: 6px 0 4px; font-size: clamp(30px, 6vw, 52px); font-weight: 800; letter-spacing: -.045em; line-height: 1.05; overflow-wrap: anywhere; }
+.wrap .sub { font-size: 16px; opacity: .88; max-width: 46ch; }
+.wrap.hero .when { margin-top: 2px; font-size: 15px; opacity: .8; }
+.wrap.hero .big { display: flex; flex-direction: column; margin: 22px 0 6px; }
+.wrap.hero .big span { font-size: clamp(64px, 16vw, 132px); font-weight: 800; letter-spacing: -.06em; line-height: .95; font-variant-numeric: tabular-nums; }
+.wrap.hero .big small { font-size: 18px; font-weight: 500; opacity: .85; margin-top: 6px; }
+.wrap.hero .delta { font-size: 15px; font-weight: 600; min-height: 1.4em; }
+.wrap .pills { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+.wrap .pills > div { display: flex; flex-direction: column; padding: 12px 18px; border-radius: 18px; background: rgba(255,255,255,.16); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); min-width: 108px; }
+.wrap .pills b { font-size: 26px; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.wrap .pills span { font-size: 12px; opacity: .85; }
+.wrap.spot { --g0: #d6336c; --g1: #ff9f43; --g2: #a855f7; display: flex; align-items: center; gap: 28px; }
+.wrap.spot .art { flex: none; width: clamp(96px, 22vw, 168px); aspect-ratio: 1; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: rgba(255,255,255,.2); font-size: 56px; font-weight: 800; box-shadow: 0 18px 40px -12px rgba(0,0,0,.45); }
+.wrap.spot .art img { width: 100%; height: 100%; object-fit: cover; }
+.wrap.owl { --g0: #0f766e; --g1: #22d3ee; --g2: #6366f1; margin: 16px 0 0; }
+.wrap.owl + .empty, .wrap.hero + .empty { margin-top: 0; }
+.peaks { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; font-size: 13px; color: var(--muted); }
+.peaks b { color: var(--text); font-weight: 600; }
+.months.dense { gap: 2px; }
+.months.dense b { display: none; }
+.months.dense small { font-size: 10px; overflow: visible; white-space: nowrap; }
+@media (max-width: 720px) {
+  .wrap { padding: 24px; border-radius: 24px; }
+  .wrap.spot { gap: 18px; }
+  .wrap .pills > div { flex: 1; min-width: 0; padding: 10px 14px; }
+}
 .persona > div:first-child { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; opacity: .8; }
 .persona h2 { margin: 6px 0 4px; font-size: 44px; font-weight: 700; letter-spacing: -.04em; line-height: 1.05; }
 .persona div { opacity: .88; font-size: 16px; }

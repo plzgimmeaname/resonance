@@ -12,6 +12,7 @@
 - Respects reduced motion, reduced transparency and increased contrast settings. Visible keyboard focus everywhere, a skip-to-content link, labels on icon-only buttons.
 
 ### Added
+- Stats is now a Wrapped-style recap with Week, Month and Year tabs (the last 7, 30 and 365 days, compared with the same stretch before): minutes listened, your #1 artist, top songs and artists, genres, a plays timeline, new artists, longest streak and whether you're a night owl. It's built from the plays Resonance recorded or imported (`/api/recap`), so it needs no extra Spotify calls. The old board lives on under **All time**, and the share image follows whichever tab is open.
 - Plays by month chart on Stats (the server already sent this data; it wasn't shown). Hour and weekday charts label every bar in place and name your busiest hour and day.
 - Keyboard shortcuts: number keys switch tabs, `j`/`k` move through the feed, space plays the current card, `/` jumps to the vibe box, `?` lists them all.
 - Feed position dots, so you can tell where you are in the reel.

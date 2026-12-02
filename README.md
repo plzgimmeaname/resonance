@@ -3,7 +3,7 @@
 A little website that runs **on your own computer** (or a small server). People connect their Spotify accounts and it shows them:
 
 - **Feed**: new songs and albums from artists they like, plus things they might enjoy
-- **Stats**: top artists, songs and genres
+- **Stats**: a Spotify-Wrapped style recap of your last week, month or year (minutes, top artist, songs, genres, when you listen, new artists), plus an all-time view
 - **Discover**: new music picked for their taste (savable as a Spotify playlist)
 - **Playlists**: tidy your existing playlists by removing duplicates and songs that don't fit, and adding ones that do
 - **Blend**: compare taste with a friend's
@@ -204,7 +204,7 @@ Add these in the admin panel under **Settings** to switch on more features:
 - `src/limit.ts`: rate limiting (240 API requests a minute per user, 20 for refreshes, Claude and blend)
 - `Dockerfile`, `docker-compose.yml`: container setup (listens on `HOST`, default `127.0.0.1`)
 - `public/`: the web UI (plain HTML, CSS and JS, no build step)
-  - `lib/router.js`: browser routing (`/feed`, `/stats?range=short`, `/admin/users`, …); each route is a page in `app/pages/` or `admin/pages/` made of an `.html` file (markup and `<template>`s) and a `.js` file exporting `mount(root, ctx)`
+  - `lib/router.js`: browser routing (`/feed`, `/stats?range=week`, `/admin/users`, …); each route is a page in `app/pages/` or `admin/pages/` made of an `.html` file (markup and `<template>`s) and a `.js` file exporting `mount(root, ctx)`
   - `lib/dom.js`: helpers that clone templates and fill them with text and attributes (no `innerHTML`)
   - `app/main.js`, `admin/main.js`: route tables and sign-in guards; `app/shared.js`, `admin/shared.js`: api calls and pieces several pages use
   - adding a page: drop `name.html` + `name.js` into a pages folder, add it to the list in `main.js` and to the matching `app.get([...])` in `src/server.ts` or `src/admin.ts`

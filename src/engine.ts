@@ -130,6 +130,144 @@ export function lifetime() {
   };
 }
 
+export type RecapPeriod = "week" | "month" | "year";
+const PERIOD_DAYS: Record<RecapPeriod, number> = { week: 7, month: 30, year: 365 };
+
+interface RecapRow {
+  played_at: string;
+  track_id: string;
+  name: string;
+  artist: string;
+  artist_id: string | null;
+  image: string | null;
+  duration: number | null;
+}
+
+const addDays = (date: string, n: number) => {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
+// a Spotify-Wrapped style summary of the last 7 / 30 / 365 days (on the user's clock), compared with the
+// same number of days before. built from our own play log, so it only knows what Resonance recorded or imported
+export function recap(period: RecapPeriod, now = Date.now()) {
+  const n = PERIOD_DAYS[period];
+  const end = localTime(now).date;
+  const start = addDays(end, -(n - 1));
+  const prevStart = addDays(start, -n);
+  // fetch a day of slack either side, the exact window is cut on the user's clock below
+  const rows = db.prepare(
+    "select played_at, track_id, name, artist, artist_id, image, duration from plays where user_id = ? and played_at >= ? order by played_at",
+  ).all(uid(), new Date(Date.parse(`${prevStart}T00:00:00Z`) - 24 * 3600_000).toISOString()) as unknown as RecapRow[];
+
+  const cur: (RecapRow & { date: string; hour: number; day: number })[] = [];
+  let prevPlays = 0, prevMs = 0;
+  for (const r of rows) {
+    const t = localTime(r.played_at);
+    if (t.date >= start && t.date <= end) cur.push({ ...r, ...t });
+    else if (t.date >= prevStart && t.date < start) {
+      prevPlays++;
+      prevMs += r.duration ?? 0;
+    }
+  }
+  const genresOf = artistGenres();
+  const images = new Map(
+    (db.prepare("select id, image from artists where image is not null").all() as { id: string; image: string }[]).map((a) => [a.id, a.image]),
+  );
+
+  const artists = new Map<string, { name: string; plays: number; ms: number; image: string | null; id: string | null }>();
+  const tracks = new Map<string, { name: string; artist: string; plays: number; image: string | null }>();
+  const genreW = new Map<string, number>();
+  const hours = Array<number>(24).fill(0);
+  const weekdays = Array<number>(7).fill(0);
+  const perDay = new Map<string, number>();
+  let ms = 0;
+  for (const r of cur) {
+    ms += r.duration ?? 0;
+    hours[r.hour]++;
+    weekdays[r.day]++;
+    perDay.set(r.date, (perDay.get(r.date) ?? 0) + 1);
+    const ak = r.artist_id ?? r.artist.toLowerCase();
+    const a = artists.get(ak) ?? { name: r.artist, plays: 0, ms: 0, image: (r.artist_id && images.get(r.artist_id)) || null, id: r.artist_id };
+    a.plays++;
+    a.ms += r.duration ?? 0;
+    a.image ??= r.image;
+    artists.set(ak, a);
+    const tk = r.track_id || `${r.name}\u0000${r.artist}`;
+    const tr = tracks.get(tk) ?? { name: r.name, artist: r.artist, plays: 0, image: r.image };
+    tr.plays++;
+    tr.image ??= r.image;
+    tracks.set(tk, tr);
+    const gs = r.artist_id ? genresOf.get(r.artist_id) ?? [] : [];
+    for (const g of gs) genreW.set(g, (genreW.get(g) ?? 0) + 1 / Math.sqrt(gs.length));
+  }
+
+  // artists whose first ever play falls inside the period
+  const before = new Set(
+    (db.prepare("select distinct lower(artist) a from plays where user_id = ? and played_at < ?").all(uid(), cur[0]?.played_at ?? "") as { a: string }[]).map((r) => r.a),
+  );
+  const newArtists = [...artists.values()].filter((a) => !before.has(a.name.toLowerCase())).length;
+
+  // bars: one per day for a week or month, one per month for a year
+  let buckets: { label: string; plays: number }[];
+  if (period === "year") {
+    const m = new Map<string, number>();
+    for (const [d, c] of perDay) m.set(d.slice(0, 7), (m.get(d.slice(0, 7)) ?? 0) + c);
+    buckets = [];
+    // every month the window touches, so the first (partial) month isn't dropped
+    const [sy, sm] = start.split("-").map(Number);
+    for (let d = new Date(Date.UTC(sy, sm - 1, 1)); d.toISOString().slice(0, 7) <= end.slice(0, 7); d.setUTCMonth(d.getUTCMonth() + 1)) {
+      const k = d.toISOString().slice(0, 7);
+      buckets.push({ label: k, plays: m.get(k) ?? 0 });
+    }
+  } else {
+    buckets = Array.from({ length: n }, (_, i) => {
+      const d = addDays(start, i);
+      return { label: d, plays: perDay.get(d) ?? 0 };
+    });
+  }
+
+  let busiest: { date: string; plays: number } | null = null;
+  for (const [date, plays] of perDay) if (!busiest || plays > busiest.plays) busiest = { date, plays };
+  let longest = 0, run = 0;
+  for (let i = 0; i < n; i++) {
+    run = perDay.has(addDays(start, i)) ? run + 1 : 0;
+    longest = Math.max(longest, run);
+  }
+
+  const gTotal = [...genreW.values()].reduce((a, b) => a + b, 0) || 1;
+  const rank = <T extends { plays: number }>(m: Map<string, T>, k: number) => [...m.values()].sort((a, b) => b.plays - a.plays).slice(0, k);
+  const peakHour = hours.some(Boolean) ? hours.indexOf(Math.max(...hours)) : null;
+  const slot = (a: number, b: number) => hours.slice(a, b).reduce((x, y) => x + y, 0);
+  const parts = [["Early bird", slot(5, 12)], ["Daytime listener", slot(12, 18)], ["Evening listener", slot(18, 23)], ["Night owl", slot(23, 24) + slot(0, 5)]] as const;
+  const top = [...parts].sort((a, b) => b[1] - a[1])[0];
+  const topArtists = rank(artists, 10);
+  return {
+    period,
+    days: n,
+    from: start,
+    to: end,
+    plays: cur.length,
+    minutes: Math.round(ms / 60000),
+    prevPlays,
+    prevMinutes: Math.round(prevMs / 60000),
+    activeDays: perDay.size,
+    uniqueArtists: artists.size,
+    uniqueTracks: tracks.size,
+    newArtists,
+    longestStreak: longest,
+    busiest,
+    peakHour,
+    peakDay: weekdays.some(Boolean) ? weekdays.indexOf(Math.max(...weekdays)) : null,
+    timeOfDay: top && top[1] > 0 ? top[0] : null,
+    topArtists: topArtists.map((a) => ({ name: a.name, plays: a.plays, minutes: Math.round(a.ms / 60000), image: a.image, share: Math.round((a.plays / cur.length) * 100) })),
+    topTracks: rank(tracks, 10),
+    genres: [...genreW.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([name, w]) => ({ name, pct: Math.round((w / gTotal) * 1000) / 10 })),
+    buckets,
+  };
+}
+
 // genres you play around a given hour (±2h)
 function genresAtHour(hour: number): Map<string, number> {
   const genres = artistGenres();
